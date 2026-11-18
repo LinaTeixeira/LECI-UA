@@ -38,10 +38,10 @@ typedef struct
    int out;  ///< point of retrieval (queue head)
    int cnt;  ///< number of items stored
    int is_closed; ///< true when closed
-
-   pthread_mutex_t access;  // mutex para o fifo
-   pthread_cond_t notFull;  // variavel de condicao
-   pthread_cond_t notEmpty; // variavel de condicao
+   // TODO point: if necessary, add synchronization declarations here
+   pthread_cond_t notFull;
+   pthread_cond_t notEmpty;
+   pthread_mutex_t access;
 } PriorityFIFO;
 
 void init_pfifo(PriorityFIFO* pfifo);

@@ -4,6 +4,7 @@
  * \brief A hospital pediatric urgency with a Manchester triage system.
  */
 
+#include <cstdlib>
 #include <pthread.h>
 #include  <stdio.h>
 #include  <stdlib.h>
@@ -56,6 +57,7 @@ typedef struct
 {
    char name[MAX_NAME+1];
    int done; // 0: waiting for consultation; 1: consultation finished
+   // TODO point: if necessary, add new fields here
 } Patient;
 
 typedef struct
@@ -64,9 +66,10 @@ typedef struct
    Patient all_patients[MAX_PATIENTS];
    PriorityFIFO triage_queue;
    PriorityFIFO doctor_queue;
+   // TODO point: if necessary, add new fields here
 
-   pthread_mutex_t patient_mtx;
-   pthread_cond_t isDone_cv;
+   pthread_cond_t isDone;
+   pthread_mutex_t mtx;
 } HospitalData;
 
 HospitalData * hd = NULL;
@@ -88,6 +91,7 @@ void random_wait();                 // a random pause in [MIN_RANDOM_WAIT_MS;MAX
 
 /* ************************************************* */
 
+// TODO point: changes may be required to this function
 void init_simulation(int np)
 {
    printf("Initializing simulation\n");
@@ -97,12 +101,13 @@ void init_simulation(int np)
    init_pfifo(&hd->triage_queue);
    init_pfifo(&hd->doctor_queue);
 
-   NZ(pthread_mutex_init(&hd->patient_mtx, NULL));
-   NZ(pthread_cond_init(&hd->isDone_cv, NULL));
+   NZ(pthread_cond_init(&hd->isDone, NULL));
+   NZ(pthread_mutex_init(&hd->mtx, NULL));
 }
 
 /* ************************************************* */
 
+// TODO point: changes may be required to this function
 void term_simulation(int np) {
    // DO NOT WAIT THE TERMINATION OF ACTIVE ENTITIES IN THIS FUNCTION!
    // This function is just to release the allocated resources
@@ -110,16 +115,15 @@ void term_simulation(int np) {
    printf("Releasing resources\n");
    term_pfifo(&hd->doctor_queue);
    term_pfifo(&hd->triage_queue);
-
-   NZ(pthread_cond_destroy(&hd->isDone_cv));
-   NZ(pthread_mutex_destroy(&hd->patient_mtx));
-
+   NZ(pthread_cond_destroy(&hd->isDone));
+   NZ(pthread_mutex_destroy(&hd->mtx));
    free(hd);
    hd = NULL;
 }
 
 /* ************************************************* */
 
+// TODO point: changes may be required to this function
 int nurse_iteration(int id) // return value can be used to request termination
 {
    check_valid_nurse(id);
@@ -127,7 +131,7 @@ int nurse_iteration(int id) // return value can be used to request termination
    int patient = retrieve_pfifo(&hd->triage_queue);
    // TODO point: PUT YOUR NURSE TERMINATION CODE HERE:
    if (patient == -1){
-       return 1;
+       return -1;
    }
    check_valid_patient(patient);
    printf("\e[34;01mNurse %d: evaluate patient %d priority\e[0m\n", id, patient);
@@ -140,24 +144,23 @@ int nurse_iteration(int id) // return value can be used to request termination
 
 /* ************************************************* */
 
+// TODO point: changes may be required to this function
 int doctor_iteration(int id) // return value can be used to request termination
 {
    check_valid_doctor(id);
    printf("\e[32;01mDoctor %d: get next patient\e[0m\n", id);
    int patient = retrieve_pfifo(&hd->doctor_queue);
    // TODO point: PUT YOUR DOCTOR TERMINATION CODE HERE:
-   if (patient == -1){
-       return 1;
-   }
+   if (patient == -1) return -1;
    check_valid_patient(patient);
    printf("\e[32;01mDoctor %d: treat patient %d\e[0m\n", id, patient);
    random_wait();
    printf("\e[32;01mDoctor %d: patient %d treated\e[0m\n", id, patient);
    // TODO point: PUT YOUR PATIENT CONSULTATION FINISHED NOTIFICATION CODE HERE:
-   NZ(pthread_mutex_lock(&hd->patient_mtx));
+   NZ(pthread_mutex_lock(&hd->mtx));
    hd->all_patients[patient].done = 1;
-   NZ(pthread_cond_broadcast(&hd->isDone_cv));
-   NZ(pthread_mutex_unlock(&hd->patient_mtx));
+   NZ(pthread_cond_broadcast(&hd->isDone));
+   NZ(pthread_mutex_unlock(&hd->mtx));
 
    return 0;
 }
@@ -172,19 +175,22 @@ void patient_goto_urgency(int id)
    insert_pfifo(&hd->triage_queue, id, 1); // all elements in triage queue with the same priority!
 }
 
+// TODO point: changes may be required to this function
 void patient_wait_end_of_consultation(int id)
 {
    check_valid_name(hd->all_patients[id].name);
    // TODO point: PUT YOUR WAIT CODE FOR FINISHED CONSULTATION HERE:
-   NZ(pthread_mutex_lock(&hd->patient_mtx));
-   while(hd->all_patients[id].done ==0) {
-       NZ(pthread_cond_wait(&hd->isDone_cv, &hd->patient_mtx));
+   NZ(pthread_mutex_lock(&hd->mtx));
+   while(hd->all_patients[id].done == 0){
+       NZ(pthread_cond_wait(&hd->isDone, &hd->mtx));
    }
+   NZ(pthread_mutex_unlock(&hd->mtx));
    check(hd->all_patients[id].done == 1, "consultation not done");
+
    printf("\e[30;01mPatient %s (number %d): health problems treated\e[0m\n", hd->all_patients[id].name, id);
-   NZ(pthread_mutex_unlock(&hd->patient_mtx));
 }
 
+// TODO point: changes are required to this function
 void patient_life(int id)
 {
    patient_goto_urgency(id);
@@ -197,22 +203,24 @@ void patient_life(int id)
 /* ************************************************* */
 
 // TODO point: if necessary, add extra functions here:
-void *patient_thread(void* arg){
-    patient_life(*(int*) arg);
+void *p_thr (void *arg){
+    int id = *( int*)arg;
+    patient_life(id);
+    return NULL;
+
+}
+
+void *n_thr (void *arg){
+    int id = *(int*)arg;
+    while(nurse_iteration(id) != -1);
     return NULL;
 }
 
-void *doctor_thread(void* arg){
-    while (doctor_iteration(*(int*) arg) == 0);
+void *d_thr (void *arg){
+    int id = *(int*)arg;
+    while(doctor_iteration(id) != -1);
     return NULL;
 }
-
-void *nurse_thread(void* arg){
-    while(nurse_iteration(*(int*) arg) == 0);
-    return NULL;
-}
-
-
 /* ************************************************* */
 
 int main(int argc, char *argv[])
@@ -285,57 +293,46 @@ int main(int argc, char *argv[])
    /* init simulation */
    init_simulation(NUM_PATIENTS);
 
-   // TODO point: REPLACE THE FOLLOWING DUMMY CODE WITH code to launch
-   // active entities and code to properly terminate the simulation.
-   /* dummy code to show a very simple sequential behavior
-
-   for(int i = 0; i < NUM_PATIENTS; i++)
-   {
-      printf("\n");
-      random_wait(); // random wait for patience creation
-      patient_life(i);
-   }
-   end of dummy code */
-
-   //------------CREATE-------------------
-   pthread_t tpatient[NUM_PATIENTS];
-   pthread_t tnurses[NUM_NURSES];
-   pthread_t tdoctors[NUM_DOCTORS];
-
+   pthread_t patients[NUM_PATIENTS], nurses[NUM_NURSES], doctors[NUM_DOCTORS];
    int p_id[NUM_PATIENTS], n_id[NUM_NURSES], d_id[NUM_DOCTORS];
 
+   // TODO point: REPLACE THE FOLLOWING DUMMY CODE WITH code to launch
+   // active entities and code to properly terminate the simulation.
+   /* dummy code to show a very simple sequential behavior */
+
    for (int i = 0; i < NUM_PATIENTS; i++){
-       p_id[i] = i;
-       NZ(pthread_create(&tpatient[i], NULL, patient_thread, &p_id[i]));
+       p_id[i]=i;
+       NZ(pthread_create(&patients[i], NULL, p_thr, &p_id[i]));
    }
 
    for (int i = 0; i < NUM_NURSES; i++){
        n_id[i] = i;
-       NZ(pthread_create(&tnurses[i], NULL, nurse_thread, &n_id[i]));
+       NZ(pthread_create(&nurses[i], NULL, n_thr, &n_id[i]));
    }
 
    for (int i = 0; i < NUM_DOCTORS; i++){
        d_id[i] = i;
-       NZ(pthread_create(&tdoctors[i], NULL, doctor_thread, &d_id[i]));
+       NZ(pthread_create(&doctors[i], NULL, d_thr, &d_id[i]));
    }
 
-   //------------JOIN-------------------
+   ///JOIN///
 
-   for (int i =0; i< NUM_PATIENTS; i++){
-       NZ(pthread_join(tpatient[i], NULL));
-       random_wait();
+   for (int i =0; i < NUM_PATIENTS; i++){
+       NZ(pthread_join(patients[i], NULL));
    }
 
    /* close fifos */
    close_pfifo(&hd->triage_queue);
    close_pfifo(&hd->doctor_queue);
 
-   for (int i =0; i< NUM_NURSES; i++){
-       NZ(pthread_join(tnurses[i], NULL));
+   for(int i = 0; i < NUM_NURSES; i++)
+   {
+       NZ(pthread_join(nurses[i], NULL));
    }
 
-   for (int i =0; i< NUM_DOCTORS; i++){
-       NZ(pthread_join(tdoctors[i], NULL));
+   for(int i = 0; i < NUM_DOCTORS; i++)
+   {
+       NZ(pthread_join(doctors[i], NULL));
    }
 
    /* terminate simulation */
