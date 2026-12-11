@@ -1,0 +1,35 @@
+
+search() - uniform:
+['Braga', 'Porto', 'Agueda', 'Coimbra', 'Leiria', 'Santarem', 'Evora', 'Beja', 'Faro'] 706 4259 4111
+
+search2() - breadth:
+['Braga', 'Porto', 'Agueda', 'Coimbra', 'Leiria', 'Santarem', 'Lisboa', 'Beja', 'Faro'] 739 1730 1290
+
+search2() - breadth - graphsearch:
+['Braga', 'Porto', 'Agueda', 'Coimbra', 'Leiria', 'Santarem', 'Evora', 'Beja', 'Faro'] 706 1 18
+
+search2() - uniform:
+['Braga', 'Porto', 'Agueda', 'Coimbra', 'Leiria', 'Santarem', 'Evora', 'Beja', 'Faro'] 706 4259 4111
+
+search2() - uniform - graphsearch:
+['Braga', 'Porto', 'Agueda', 'Coimbra', 'Leiria', 'Santarem', 'Evora', 'Beja', 'Faro'] 706 1 18
+
+Blocks world final state: {On(c,b), HandFree(), On(d,c), Free(d), On(b,a), Floor(e), Floor(a), Free(e)}
+
+
+z.inspect_local_relations(aristotle,e2=nicomachus):
+[('simao', 'hasFather', 'nicomachus')]
+
+z.inspect_local_relations(aristotle):
+[('descartes', 'member', 'man'), ('simao', 'hasFather', 'ariston'), ('simao', 'hasFather', 'nicomachus')]
+
+z.inspect_local_relations(plato):
+[('aristotle', 'fatherOf', 'socrates'), ('descartes', 'member', 'man'), ('descartes', 'professorOf', 'philosophy'), ('simao', 'professorOf', 'philosophy')]
+
+z.query_local_assoc(socrates,professorOf):
+[('mathematics', 0.6666666666666666), ('philosophy', 0.3333333333333333)]
+
+z.query_local_assoc(man,likes):
+None
+
+TWO+TWO=FOUR solution: {'O': 2, 'R': 4, 'T': 1, 'U': 6, 'W': 3, 'F': 0, 'X1': 0, 'X2': 0, 'ORX1': (2, 4, 0), 'WX1UX2': (3, 0, 6, 0), 'TX2OF': (1, 0, 2, 0)} ; calls= 5
